@@ -21,128 +21,215 @@
  */
 
 /* Root container — fills its parent so the CM6 scroller can take over
- * scrolling behavior. Previously relied on Tailwind `h-full w-full`
- * applied in the component layer, which only worked for consumers who had
- * Tailwind configured. Baking the sizing into the package means
- * dropping the editor into any height-bounded parent just works. */
+ * scrolling behavior. */
 .atomic-cm-editor {
   position: relative;
   height: 100%;
   width: 100%;
 }
 
-/* Content container — constrain to a comfortable reading width. The
- * full editor frame can still be wide (for search UI, sidebars, etc.)
- * — only the text column is narrowed. The percentage default keeps the
- * column readable on wide screens without wasting half the frame; on
- * narrow screens the column fills the scroller. */
-.atomic-cm-editor .cm-content {
-  max-width: var(--atomic-editor-measure, 80%);
-  margin-inline: auto;
-  padding-inline: 0.5rem;
-  font-family: var(--atomic-editor-font, system-ui, -apple-system, BlinkMacSystemFont, sans-serif);
-  font-size: var(--atomic-editor-body-size, 1.0625rem);
-  line-height: var(--atomic-editor-body-leading, 1.7);
+/* Derived surface tokens. Defined on .cm-editor so they also work for
+ * bare runtime consumers that don't render the Vue wrapper; they follow
+ * whichever --atomic-editor-fg is in effect. */
+.cm-editor {
+  --atomic-editor-hairline: color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 12%, transparent);
+  --atomic-editor-hairline-strong: color-mix(
+    in srgb,
+    var(--atomic-editor-fg, #dcddde) 18%,
+    transparent
+  );
+  --atomic-editor-surface: color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 4.5%, transparent);
+}
+
+/* Editor frame — borderless, clean writing surface. */
+.atomic-cm-editor .cm-editor {
   color: var(--atomic-editor-fg, #dcddde);
+  background-color: transparent;
+  font-family: var(--atomic-editor-font, system-ui, -apple-system, BlinkMacSystemFont, sans-serif);
+  font-size: var(--atomic-editor-body-size, 0.9375rem);
+  height: 100%;
+}
+
+.atomic-cm-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.atomic-cm-editor .cm-editor .cm-scroller {
+  font-family: inherit;
+  line-height: var(--atomic-editor-body-leading, 1.6);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Content container — 688px box with 24px gutters gives a 640px measure.
+ * The full editor frame can still be wide (search UI, sidebars, etc.) —
+ * only the text column is narrowed. */
+.atomic-cm-editor .cm-content {
+  box-sizing: border-box;
+  max-width: var(--atomic-editor-measure, 688px);
+  width: 100%;
+  margin-inline: auto;
+  min-width: 0;
+  padding: 28px 24px 40vh;
+  font-family: inherit;
+  font-size: var(--atomic-editor-body-size, 0.9375rem);
+  font-weight: var(--atomic-editor-body-weight, 450);
+  line-height: var(--atomic-editor-body-leading, 1.6);
+  letter-spacing: -0.005em;
+  color: var(--atomic-editor-fg, #dcddde);
+  caret-color: var(--atomic-editor-accent-bright, #a78bfa);
   text-wrap: pretty;
 }
 
 @media (max-width: 720px) {
   .atomic-cm-editor .cm-content {
-    max-width: 100%;
+    padding: 20px 16px 30vh;
   }
 }
 
-/* Heading lines. Padding-top (not margin-top) creates the rhythm so
- * CM6's line-height measurement stays correct.
- *
- * These values are intentionally small (≤ 0.2em). Prior values
- * (0.4em–0.7em) produced a tall visual strip above the heading's
- * text that belongs to the heading's hit-box but looks identical to
- * the empty separator line above it. Users would click the visual
- * "blank space above the heading" and land on the heading by
- * surprise. The empty markdown line before a heading (which almost
- * every real doc has) supplies the rest of the rhythm naturally. */
+.atomic-cm-editor .cm-editor .cm-line {
+  padding: 0;
+  line-height: inherit;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+
+.atomic-cm-editor .cm-editor .cm-content ::selection,
+.atomic-cm-editor .cm-editor .cm-content::selection {
+  background-color: var(--atomic-editor-selection-bg, color-mix(in srgb, #7c3aed 28%, #1e1e1e 72%));
+}
+
+.atomic-cm-editor .cm-editor .cm-cursor,
+.atomic-cm-editor .cm-editor .cm-dropCursor {
+  border-left-color: var(--atomic-editor-accent-bright, #a78bfa);
+  border-left-width: 2px;
+}
+
+/* Headings. Padding-top (not margin-top) creates the rhythm so CM6's
+ * line-height measurement stays correct. Values are intentional: the
+ * empty markdown line before a heading supplies the rest of the
+ * visual rhythm naturally. */
 .cm-line.cm-atomic-h1 {
-  font-size: 1.35em;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  padding-top: 0.15em;
-  padding-bottom: 0.1em;
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+  padding-top: 16px;
+  padding-bottom: 4px;
   color: var(--atomic-editor-fg, #dcddde);
 }
 
 .cm-line.cm-atomic-h2 {
-  font-size: 1.2em;
-  font-weight: 700;
-  line-height: 1.35;
-  padding-top: 0.15em;
-  padding-bottom: 0.1em;
+  font-size: 21px;
+  font-weight: 620;
+  line-height: 28px;
+  letter-spacing: -0.015em;
+  padding-top: 14px;
+  padding-bottom: 2px;
   color: var(--atomic-editor-fg, #dcddde);
 }
 
 .cm-line.cm-atomic-h3 {
-  font-size: 1.1em;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 1.4;
-  padding-top: 0.12em;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  padding-top: 10px;
+  padding-bottom: 1px;
   color: var(--atomic-editor-fg, #dcddde);
 }
 
 .cm-line.cm-atomic-h4 {
-  font-size: 1em;
+  font-size: 15.5px;
   font-weight: 600;
-  padding-top: 0.1em;
+  line-height: 24px;
+  padding-top: 8px;
   color: var(--atomic-editor-fg, #dcddde);
 }
 
 .cm-line.cm-atomic-h5 {
-  font-size: 0.95em;
+  font-size: 15px;
   font-weight: 600;
-  padding-top: 0.08em;
+  line-height: 24px;
+  padding-top: 6px;
   color: var(--atomic-editor-fg, #dcddde);
 }
 
 .cm-line.cm-atomic-h6 {
-  font-size: 0.9em;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  line-height: 20px;
+  letter-spacing: 0.045em;
   text-transform: uppercase;
-  padding-top: 0.08em;
+  padding-top: 6px;
   color: var(--atomic-editor-fg-muted, #888);
 }
 
-/* Blockquote lines — each line in the quote gets a left rail. Putting
- * the rail on every line means the visual continues for multi-line
- * quotes even though each line is an independent DOM element. */
+.cm-line.cm-atomic-h1:first-child,
+.cm-line.cm-atomic-h2:first-child,
+.cm-line.cm-atomic-h3:first-child,
+.cm-line.cm-atomic-h4:first-child,
+.cm-line.cm-atomic-h5:first-child,
+.cm-line.cm-atomic-h6:first-child {
+  padding-top: 0;
+}
+
+/* Blockquote — the raw `> ` marker sits in a fixed 16px gutter so text
+ * stays aligned whether the line reveals source or renders. */
 .cm-line.cm-atomic-blockquote {
-  padding-left: 1rem;
-  border-left: 3px solid
-    var(--atomic-editor-accent-soft, color-mix(in srgb, #7c3aed 72%, white 28%));
+  padding-left: 20px;
+  border-left: 2px solid color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 20%, transparent);
+  text-indent: -16px;
   color: var(--atomic-editor-fg-muted, #888);
 }
 
-/* Fenced-code lines — subtle backdrop plus a left rail so the block
- * reads as a contained unit. The rail is an *inset box-shadow*, not a
- * border, so it adds no width and never perturbs the line-box geometry
- * CM6 measures for virtualization (a real border would shift the
- * padding math between active/inactive states). */
+.cm-line.cm-atomic-blockquote:not(.cm-atomic-source-line)::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  text-indent: 0;
+}
+
+.cm-atomic-quote-raw-marker {
+  display: inline-block;
+  width: 16px;
+  white-space: pre;
+  text-indent: 0;
+  color: var(--atomic-editor-fg-faint, #666);
+}
+
+/* Fenced-code lines — subtle backdrop with hairline side borders so the
+ * block reads as one contained unit. The inset box-shadow adds no width
+ * and never perturbs the line-box geometry CM6 measures. */
 .cm-line.cm-atomic-fenced-code {
   font-family: var(--atomic-editor-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 0.92em;
-  background: var(--atomic-editor-code-bg, color-mix(in srgb, #2d2d2d 88%, black 12%));
-  box-shadow: inset 2px 0 0
-    var(
-      --atomic-editor-code-rail,
-      color-mix(
-        in srgb,
-        var(--atomic-editor-accent, #7c3aed) 45%,
-        var(--atomic-editor-border, #3d3d3d) 55%
-      )
-    );
-  padding-left: 0.75rem;
-  padding-right: 0.75rem;
+  font-size: 0.875em;
+  line-height: 1.65;
+  background: color-mix(
+    in srgb,
+    var(--atomic-editor-code-bg, color-mix(in srgb, #2d2d2d 88%, black 12%)) 72%,
+    transparent
+  );
+  padding-left: 14px;
+  padding-right: 14px;
+  box-shadow:
+    inset 1px 0 0 var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent)),
+    inset -1px 0 0 var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent));
+}
+
+.cm-line.cm-atomic-fenced-code.cm-atomic-code-first {
+  border-top: 1px solid var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent));
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  padding-top: 10px;
+}
+
+.cm-line.cm-atomic-fenced-code.cm-atomic-code-last {
+  border-bottom: 1px solid
+    var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent));
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+  padding-bottom: 10px;
 }
 
 /* `drawSelection()` paints behind content, where the opaque code backdrop
@@ -150,27 +237,19 @@
  * above the block background while leaving syntax-highlighted text on top. */
 .cm-atomic-fenced-selection {
   background-color: var(--atomic-editor-selection-bg, color-mix(in srgb, #7c3aed 28%, #1e1e1e 72%));
+  border-radius: 2px;
 }
 
 /* Inline content marks — applied on the text inside **…**, *…*, `…`,
- * ~~…~~, [text](url). Styling only; no height changes. */
+ * ~~…~~, ==…==, [text](url). Styling only; no height changes. */
 .cm-atomic-strong {
-  font-weight: 700;
+  font-weight: 650;
   color: var(--atomic-editor-fg, #dcddde);
 }
 
 .cm-atomic-em {
   font-style: italic;
-}
-
-.cm-atomic-inline-code {
-  font-family: var(--atomic-editor-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 0.88em;
   color: var(--atomic-editor-fg, #dcddde);
-  background: var(--atomic-editor-code-bg, color-mix(in srgb, #2d2d2d 88%, black 12%));
-  border-radius: 0.35rem;
-  padding: 0.08em 0.35em;
-  word-break: break-word;
 }
 
 .cm-atomic-strike {
@@ -178,9 +257,24 @@
   color: var(--atomic-editor-fg-muted, #888);
 }
 
+.cm-atomic-inline-code {
+  font-family: var(--atomic-editor-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.875em;
+  color: var(--atomic-editor-fg, #dcddde);
+  background: var(
+    --atomic-editor-inline-code-bg,
+    color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 7.5%, transparent)
+  );
+  border-radius: 4px;
+  padding: 0.12em 0.32em;
+  word-break: break-word;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .cm-atomic-highlight {
   background: color-mix(in srgb, var(--atomic-editor-accent-bright, #a78bfa) 20%, transparent 80%);
-  border-radius: 0.2em;
+  border-radius: 3px;
   color: var(--atomic-editor-fg, #dcddde);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -189,12 +283,7 @@
 /* Delimiter characters for emphasis marks we supplemented manually
  * (see `supplementMidTypingEmphasis` in inline-preview.ts). Each
  * class mirrors what an `EmphasisMark` token would pick up through
- * syntax highlighting when lezer does parse the pattern: faint
- * color from `processingInstruction`, plus the parent scope's
- * weight / style / decoration so the delimiter glyph keeps the
- * same metrics whether lezer recognized the emphasis or not.
- * Without the matching weight / style, `**` would visibly change
- * width as the user types through a trailing space. */
+ * syntax highlighting when lezer does parse the pattern. */
 .cm-atomic-strong-mark {
   color: var(--atomic-editor-fg-faint, #666);
   font-weight: 700;
@@ -219,7 +308,11 @@
   color: var(--atomic-editor-link, #818cf8);
   text-decoration: underline;
   text-decoration-thickness: 1px;
-  text-underline-offset: 0.15em;
+  text-decoration-color: color-mix(in srgb, var(--atomic-editor-link, #818cf8) 45%, transparent);
+  text-underline-offset: 0.18em;
+  transition:
+    color 120ms ease-out,
+    text-decoration-color 120ms ease-out;
   /* No pointer cursor on the link text — the text is editable like
    * any other content. The pointer cursor is scoped to the trailing
    * icon below, which is the actual open-in-new-tab affordance. */
@@ -227,6 +320,7 @@
 
 .cm-atomic-link:hover {
   color: var(--atomic-editor-link-hover, #a5b4fc);
+  text-decoration-color: currentColor;
 }
 
 /* External-link icon. In prose it's a `::after` pseudo-element; inside
@@ -249,7 +343,10 @@
   mask-repeat: no-repeat;
   -webkit-mask-size: contain;
   mask-size: contain;
-  opacity: 0.9;
+  opacity: 0.85;
+  transition:
+    opacity 120ms ease-out,
+    background-color 120ms ease-out;
 }
 
 .cm-atomic-link::after {
@@ -280,12 +377,17 @@
   color: var(--atomic-editor-link, #818cf8);
   text-decoration: underline;
   text-decoration-thickness: 1px;
-  text-underline-offset: 0.15em;
+  text-decoration-color: color-mix(in srgb, var(--atomic-editor-link, #818cf8) 45%, transparent);
+  text-underline-offset: 0.18em;
   cursor: pointer;
+  transition:
+    color 120ms ease-out,
+    text-decoration-color 120ms ease-out;
 }
 
 .cm-atomic-wiki-link:hover {
   color: var(--atomic-editor-link-hover, #a5b4fc);
+  text-decoration-color: currentColor;
 }
 
 .cm-atomic-wiki-link-missing,
@@ -307,9 +409,7 @@
 
 /* Horizontal rule — on inactive lines, the raw `***` / `---` /
  * `___` characters are hidden by Decoration.replace, and a visual
- * rule is drawn through the center of the line via a pseudo-element.
- * The line keeps its natural line-height so height stays stable
- * between active and inactive states (active shows the raw chars). */
+ * rule is drawn through the center of the line via a pseudo-element. */
 .cm-line.cm-atomic-hr {
   position: relative;
 }
@@ -320,24 +420,25 @@
   left: 0;
   right: 0;
   top: 50%;
-  border-top: 1px solid var(--atomic-editor-border, #3d3d3d);
+  border-top: 1px solid
+    var(
+      --atomic-editor-hairline-strong,
+      color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 18%, transparent)
+    );
   pointer-events: none;
 }
 
 /* Image block widget — rendered below the source line containing
- * the `![alt](url)` markdown. Natural image size up to the editor's
- * content width (`max-width: 100%` of .cm-content, which is the
- * reading-width column). Smaller images render at their own size,
- * left-aligned. Aspect ratio preserved by `height: auto`. */
+ * the `![alt](url)` markdown. */
 .cm-atomic-image {
-  padding: 0.35em 0;
+  padding: 8px 0;
 }
 
 .cm-atomic-image img {
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: 0.4em;
+  border-radius: 8px;
 }
 
 /* Mermaid block widget — replaces the whole fenced code block. Pele reads
@@ -357,7 +458,7 @@
   --pele-font-mono: var(--atomic-editor-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 
   position: relative;
-  padding: 0.5em 0;
+  padding: 10px 0;
   min-height: 220px;
 }
 
@@ -388,23 +489,48 @@
   color: var(--atomic-editor-hl-invalid, #ff5370);
 }
 
+.cm-atomic-mermaid-empty {
+  min-height: 0;
+}
+
+.cm-atomic-mermaid-empty .cm-atomic-mermaid-diagram {
+  min-height: 0;
+}
+
+.cm-atomic-mermaid-empty .cm-atomic-mermaid-placeholder {
+  min-height: 0;
+  padding: 14px;
+  border: 1px dashed var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent));
+  border-radius: 8px;
+  text-align: center;
+}
+
 /* The mouse path into the source. Hidden at rest so the diagram reads as
  * a document block rather than a control. */
 .cm-atomic-mermaid-source {
   position: absolute;
-  top: 0.5em;
-  right: 0.5em;
+  top: 10px;
+  right: 0;
   z-index: 1;
-  padding: 0.15em 0.55em;
-  border: 1px solid var(--atomic-editor-border, #3d3d3d);
-  border-radius: var(--atomic-editor-radius, 6px);
-  background: var(--atomic-editor-bg-panel, #252525);
+  padding: 3px 10px;
+  border: 0.5px solid
+    var(
+      --atomic-editor-hairline-strong,
+      color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 18%, transparent)
+    );
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--atomic-editor-bg-panel, #252525) 82%, transparent 18%);
   color: var(--atomic-editor-fg-muted, #888);
-  font: inherit;
-  font-size: 0.75em;
+  font-family: var(--atomic-editor-font, system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 120ms ease-out;
+  transition:
+    opacity 120ms ease-out,
+    color 120ms ease-out,
+    background-color 120ms ease-out;
 }
 
 .cm-atomic-mermaid:hover .cm-atomic-mermaid-source,
@@ -414,7 +540,8 @@
 }
 
 .cm-atomic-mermaid-source:hover {
-  color: var(--atomic-editor-accent, #7c3aed);
+  color: var(--atomic-editor-fg, #dcddde);
+  background: color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 9%, transparent);
 }
 
 .cm-atomic-mermaid-source:focus-visible {
@@ -426,16 +553,18 @@
   display: none;
 }
 
+@media (hover: none) {
+  .cm-atomic-mermaid-source {
+    opacity: 1;
+  }
+}
+
 /* Bullet widget — replaces the raw `-` / `*` marker on bullet-list
- * items. Matches the visual weight of a real list marker while
- * staying in the muted-secondary color so the item text dominates. */
-/* Shared marker alcove — forces bullet, task checkbox, and
+ * items. Shared marker alcove — forces bullet, task checkbox, and
  * ordered-list number into the same fixed horizontal width so the
  * inline-preview line padding / text-indent math is stable across
  * list kinds. Width here must match LIST_ALCOVE_EM in
- * inline-preview.ts. Without the fixed width, wrapped-line
- * indent lands in different places for each kind because the raw
- * marker widths differ per font. */
+ * inline-preview.ts. */
 .cm-atomic-list-marker {
   display: inline-block;
   width: 0.9em;
@@ -451,10 +580,8 @@
 
 /* GFM task-list checkbox widget — replaces `[ ]` / `[x]` in a task
  * item. Styled as a small custom square rather than the platform's
- * native checkbox so it reads closer to Obsidian across browsers.
- * Width+margin still total 1.2em to match ALCOVE_EM in
- * inline-preview.ts. The trailing space after `[ ]` in the source is
- * swallowed by the replace decoration. */
+ * native checkbox. Width+margin total 1.2em to match ALCOVE_EM in
+ * inline-preview.ts. */
 .cm-atomic-task-checkbox {
   width: 1.05em;
   height: 1.05em;
@@ -464,24 +591,33 @@
   appearance: none;
   -webkit-appearance: none;
   box-sizing: border-box;
-  border: 1.5px solid var(--atomic-editor-fg-muted, #888);
-  border-radius: 0.22em;
+  border: 1.5px solid color-mix(in srgb, var(--atomic-editor-fg-muted, #888) 78%, transparent);
+  border-radius: 4px;
   background: transparent;
   cursor: pointer;
   position: relative;
   display: inline-grid;
   place-content: center;
   transform: translateY(-0.04em);
+  transition:
+    border-color 120ms ease-out,
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
 }
 
 .cm-atomic-task-checkbox::after {
   content: "";
   width: 0.26em;
   height: 0.5em;
-  border-right: 0.12em solid #ffffff;
-  border-bottom: 0.12em solid #ffffff;
+  border-right: 0.12em solid var(--atomic-editor-bg, #ffffff);
+  border-bottom: 0.12em solid var(--atomic-editor-bg, #ffffff);
   transform: rotate(45deg) translate(-0.03em, -0.04em);
   opacity: 0;
+}
+
+.cm-atomic-task-checkbox:not(:disabled):hover {
+  border-color: var(--atomic-editor-accent, #7c3aed);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--atomic-editor-accent, #7c3aed) 14%, transparent);
 }
 
 .cm-atomic-task-checkbox:checked {
@@ -491,6 +627,12 @@
 
 .cm-atomic-task-checkbox:checked::after {
   opacity: 1;
+}
+
+.cm-atomic-task-checkbox:disabled {
+  cursor: default;
+  opacity: 0.75;
+  pointer-events: none;
 }
 
 .cm-atomic-task-checkbox:focus-visible {
@@ -513,32 +655,26 @@
 .cm-line.cm-atomic-task-done {
   color: var(--atomic-editor-fg-faint, #666);
   text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 32%, transparent);
+}
+
+/* Empty document placeholder. */
+.cm-line.cm-atomic-placeholder::before {
+  content: "Start writing…";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  color: var(--atomic-editor-fg-faint, #666);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* WYSIWYG table block widget — emitted by `tables()` in
  * table-widget.ts. The Table node's source range is fully replaced
  * by this rendered `<table>`; users interact with cells directly
  * via `contenteditable`, with Tab / Shift-Tab moving focus between
- * cells and Tab past the last cell appending a new row.
- *
- * Horizontal scroll on the wrapper so wide tables (common in
- * RSS-ingested content) don't squish their cells to unreadable
- * widths on narrow viewports. The inner `<table>` uses
- * `width: max-content` + `min-width: 100%` so it fills the reading
- * column when narrow and grows past it (triggering the scrollbar)
- * when content needs more room. `overscroll-behavior-x: contain`
- * keeps a horizontal flick from bubbling up and scrolling the
- * whole editor sideways. */
-/* Table wrapper — horizontal scroll contained here so wide
- * tables don't push the editor's content box wider than the
- * viewport. Paired with `.cm-content { min-width: 0 }` in the
- * theme, which is what actually keeps the content box pinned to
- * parent width (CM6's base theme sets `min-width: max-content`,
- * which otherwise lets a wide child expand the whole scroller).
- * Without that pairing no amount of table-level overflow
- * constraints would hold — the symptom was the editor briefly
- * going wider than the viewport on mobile when a wide table
- * entered the rendered viewport. */
+ * cells and Tab past the last cell appending a new row. */
 .cm-atomic-table {
   /* Use padding, not margin, for vertical rhythm around the table.
    * CM6's heightmap measures block-widget heights via
@@ -548,38 +684,53 @@
    * (~17px) less on typical font sizes. That drift shifted every
    * line below the table in CM6's heightmap vs the DOM, so clicks
    * at a visual Y were routed to the doc line BELOW the one
-   * visually targeted. User-visible symptom: clicking an empty
-   * line above a heading placed the caret on the heading; clicking
-   * text in a task item with the caret on the empty line below
-   * left the caret in place (because the "wrong" line was the same
-   * as the current caret). Padding keeps the bbox honest so CM6's
-   * heightmap matches the DOM. */
-  padding: 0.5em 0;
+   * visually targeted. Padding keeps the bbox honest. */
+  padding: 10px 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
 }
 
 .cm-atomic-table table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   width: max-content;
   min-width: 100%;
   font-family: var(--atomic-editor-font, system-ui, sans-serif);
+  font-size: 0.9375em;
+  border: 1px solid var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent));
+  border-radius: 8px;
+  overflow: hidden;
 }
 
 .cm-atomic-table th,
 .cm-atomic-table td {
-  border: 1px solid var(--atomic-editor-border, #3d3d3d);
-  padding: 0.35em 0.6em;
+  border-bottom: 1px solid
+    var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent));
+  border-right: 1px solid
+    var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent));
+  padding: 8px 12px;
   text-align: left;
   vertical-align: top;
   min-width: 2em;
   min-height: 1.5em;
 }
 
+.cm-atomic-table th:last-child,
+.cm-atomic-table td:last-child {
+  border-right: 0;
+}
+
+.cm-atomic-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .cm-atomic-table th {
-  font-weight: 700;
-  background: var(--atomic-editor-code-bg, color-mix(in srgb, #2d2d2d 88%, black 12%));
+  font-weight: 600;
+  background: var(
+    --atomic-editor-surface,
+    color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 4.5%, transparent)
+  );
 }
 
 /* Cells aren't contenteditable themselves; the inner source element
@@ -610,9 +761,7 @@
  * the caret can't navigate into them.
  *
  * When the caret enters a mark wrap, JS adds `active` and the
- * descendant delimiters reveal — so the user can actually edit them.
- * Nested marks (bold-containing-italic) all reveal together when any
- * of them contains the caret, because the JS walks ancestors. */
+ * descendant delimiters reveal — so the user can actually edit them. */
 .cm-atomic-table-cell-source .cm-atomic-mark {
   display: none;
 }
@@ -644,11 +793,7 @@
   -webkit-box-decoration-break: clone;
 }
 
-/* Rendered image preview strip below the source text. Mirrors how
- * block-level images render outside a table: the `![alt](url)`
- * markdown is the source of truth, but the user sees the image in
- * the resting state — the raw markdown only appears when the cell
- * is focused for editing (see :focus-within rule below). */
+/* Rendered image preview strip below the source text. */
 .cm-atomic-table-cell-preview {
   margin-top: 0.35em;
   display: flex;
@@ -660,13 +805,7 @@
 /* Mirror the block-image invariant from outside tables: on an
  * inactive cell, the raw `![alt](url)` markdown hides and only the
  * rendered image shows. Focus the cell (click or Tab) to bring the
- * source back so it can be edited.
- *
- * We visually hide the source without `display: none` so it stays in
- * the DOM and remains focusable — Tab nav calls `source.focus()`
- * explicitly and would silently fail on a display:none element. The
- * position:absolute + zero-size pattern keeps the element interactive
- * while taking no visible space. */
+ * source back so it can be edited. */
 .cm-atomic-table th[data-has-image]:not(:focus-within) .cm-atomic-table-cell-source,
 .cm-atomic-table td[data-has-image]:not(:focus-within) .cm-atomic-table-cell-source {
   position: absolute;
@@ -678,10 +817,7 @@
   white-space: nowrap;
 }
 
-/* Inline images inside table cells. Capped so a tall image doesn't
- * balloon a single row into half the viewport. Users who want larger
- * in-cell images can do without for now — we'd need Obsidian's
- * `[[file|width]]` alias syntax to make it controllable. */
+/* Inline images inside table cells. */
 .cm-atomic-table-cell-image {
   display: block;
   max-width: 14em;
@@ -730,13 +866,7 @@
 }
 
 /* Initial reveal highlight — paired with the `initialRevealText` prop
- * and the `revealText()` imperative method on the editor handle.
- * Starts at a stronger accent-tinted background, settles to a softer
- * one, then fades to transparent over ~3.2s so the reader's eye
- * catches the match on arrival without the highlight lingering.
- *
- * Two tokens so consumers can theme either the peak or the settled
- * state independently of the main search-match colors. */
+ * and the `revealText()` imperative method on the editor handle. */
 .cm-initialRevealMatch {
   background: var(
     --atomic-editor-initial-reveal-bg,
@@ -764,14 +894,179 @@
   }
 }
 
+/* Selection formatting toolbar. */
+.cm-atomic-toolbar {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 0.5px solid
+    var(
+      --atomic-editor-hairline-strong,
+      color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 18%, transparent)
+    );
+  border-radius: 9999px;
+  background: color-mix(
+    in srgb,
+    var(--atomic-editor-bg-panel, #252525) 84%,
+    var(--atomic-editor-bg, #1e1e1e) 16%
+  );
+  color: var(--atomic-editor-fg, #dcddde);
+  box-shadow:
+    0 8px 20px -8px rgba(0, 0, 0, 0.4),
+    0 1px 2px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out,
+    visibility 0s linear 120ms;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .cm-atomic-toolbar {
+    backdrop-filter: blur(12px) saturate(1.25);
+  }
+}
+
+.cm-atomic-toolbar[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition:
+    opacity 120ms ease-out 80ms,
+    transform 120ms ease-out 80ms,
+    visibility 0s linear 80ms;
+}
+
+.cm-editor.cm-atomic-readonly .cm-atomic-toolbar {
+  display: none;
+}
+
+.cm-atomic-toolbar-row {
+  display: flex;
+  align-items: center;
+}
+
+.cm-atomic-toolbar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--atomic-editor-hairline, color-mix(in srgb, #dcddde 12%, transparent));
+}
+
+.cm-atomic-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 74%, transparent);
+  cursor: pointer;
+  transition:
+    background-color 100ms ease-out,
+    color 100ms ease-out;
+}
+
+.cm-atomic-toolbar-btn svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.cm-atomic-toolbar-btn:hover {
+  background: color-mix(in srgb, var(--atomic-editor-fg, #dcddde) 9%, transparent);
+  color: var(--atomic-editor-fg, #dcddde);
+}
+
+.cm-atomic-toolbar-btn:active {
+  transform: scale(0.96);
+}
+
+.cm-atomic-toolbar-btn[data-active="true"] {
+  background: color-mix(in srgb, var(--atomic-editor-accent, #7c3aed) 14%, transparent);
+  color: var(--atomic-editor-fg, #dcddde);
+}
+
+.cm-atomic-toolbar-btn:focus-visible {
+  outline: 2px solid var(--atomic-editor-accent, #7c3aed);
+  outline-offset: 1px;
+}
+
+.cm-atomic-toolbar[data-mode="row"] .cm-atomic-toolbar-link {
+  display: none;
+}
+
+.cm-atomic-toolbar[data-mode="link"] .cm-atomic-toolbar-row {
+  display: none;
+}
+
+.cm-atomic-toolbar-link {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 10px;
+}
+
+.cm-atomic-toolbar-link-input {
+  width: 220px;
+  max-width: 40vw;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--atomic-editor-fg, #dcddde);
+  font-family: var(--atomic-editor-font, system-ui, -apple-system, BlinkMacSystemFont, sans-serif);
+  font-size: 13px;
+}
+
+.cm-atomic-toolbar-link-input::placeholder {
+  color: var(--atomic-editor-fg-faint, #666);
+}
+
+.cm-atomic-toolbar-link-apply {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--atomic-editor-accent, #7c3aed) 14%, transparent);
+  color: var(--atomic-editor-fg, #dcddde);
+  font-family: var(--atomic-editor-font, system-ui, -apple-system, BlinkMacSystemFont, sans-serif);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 100ms ease-out;
+}
+
+.cm-atomic-toolbar-link-apply:hover {
+  background: color-mix(in srgb, var(--atomic-editor-accent, #7c3aed) 24%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-atomic-toolbar,
+  .cm-atomic-toolbar[data-visible="true"],
+  .cm-atomic-task-checkbox,
+  .cm-atomic-mermaid-source,
+  .cm-atomic-link,
+  .cm-atomic-link::after,
+  .cm-atomic-wiki-link {
+    transition: none;
+  }
+}
+
 /* Light-theme overrides. Consumers opt in by setting `data-theme="light"`
  * on any ancestor of the editor. The dark defaults above remain unchanged;
  * this block just re-maps the `--atomic-editor-*` variables with light
- * values so the same class graph renders cleanly on a pale backdrop.
- *
- * Code-highlight colors swap from Material Palenight to a set tuned for
- * light backgrounds — the palette ideas come from GitHub's light theme
- * and the original Solarized Light. */
+ * values so the same class graph renders cleanly on a pale backdrop. */
 [data-theme="light"] .atomic-cm-editor {
   --atomic-editor-fg: #24292f;
   --atomic-editor-fg-muted: #57606a;
@@ -782,11 +1077,7 @@
   --atomic-editor-border: #d0d7de;
   --atomic-editor-accent: #6639ba;
   --atomic-editor-accent-bright: #8250df;
-  /* accent-soft drives the blockquote rail and reveal tint. Previously
-   * unset here, so light mode borrowed the dark lavender — now a light
-   * violet tuned for a pale backdrop. */
   --atomic-editor-accent-soft: #c4b5fd;
-  /* Links unified into the violet brand (was a standalone blue). */
   --atomic-editor-link: #6d28d9;
   --atomic-editor-link-hover: #7c3aed;
   --atomic-editor-code-bg: #f3f1fb;
@@ -820,6 +1111,17 @@
 .cm-atomic-readonly .cm-atomic-wiki-link,
 .cm-atomic-readonly .cm-atomic-link-wrap {
   cursor: pointer;
+}
+
+.cm-atomic-readonly .cm-atomic-link:hover,
+.cm-atomic-readonly .cm-atomic-wiki-link:hover {
+  color: var(--atomic-editor-link, #818cf8);
+  text-decoration-color: color-mix(in srgb, var(--atomic-editor-link, #818cf8) 45%, transparent);
+}
+
+.cm-atomic-readonly .cm-atomic-link:hover::after {
+  background-color: color-mix(in srgb, var(--atomic-editor-link, #818cf8) 82%, white 18%);
+  opacity: 0.85;
 }
 
 /* Table cells are inert: no caret, no text cursor. */

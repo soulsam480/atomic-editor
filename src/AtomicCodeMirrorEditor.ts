@@ -11,19 +11,22 @@ import {
   type ShallowRef,
 } from "vue";
 import type { LanguageDescription } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
+import { EditorSelection, Transaction, type Extension } from "@codemirror/state";
 import {
   createEditorRuntime,
   type AtomicCodeMirrorEditorHandle,
   type EditorRuntime,
 } from "./editor-runtime";
+import { safeExternalUrl } from "./url-safety";
 
 const EMPTY_CODE_LANGUAGES: readonly LanguageDescription[] = [];
 const EMPTY_EXTENSIONS: readonly Extension[] = [];
 
 function defaultOpenLink(url: string): void {
+  const safe = safeExternalUrl(url);
+  if (!safe) return;
   try {
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(safe, "_blank", "noopener,noreferrer");
   } catch {
     // window.open can throw in sandboxed iframes etc.
   }
@@ -96,6 +99,7 @@ export const AtomicCodeMirrorEditor = defineComponent({
   emits: {
     markdownChange: (markdown: string) => typeof markdown === "string",
     linkClick: (url: string) => typeof url === "string",
+    focus: () => true,
   },
   setup(props, { emit, expose }) {
     const rootEl = ref<HTMLElement | null>(null);
@@ -146,6 +150,27 @@ export const AtomicCodeMirrorEditor = defineComponent({
       },
     );
 
+    // External model updates (sync, optimistic save rollback) replace
+    // the doc in place without polluting undo history, preserving the
+    // clamped selection. Identity swaps above still remount.
+    watch(
+      () => props.markdownSource,
+      (incoming) => {
+        if (!runtime) return;
+        const view = runtime.handle.view;
+        if (incoming === view.state.doc.toString()) return;
+        const { anchor, head } = view.state.selection.main;
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: incoming },
+          selection: EditorSelection.range(
+            Math.min(anchor, incoming.length),
+            Math.min(head, incoming.length),
+          ),
+          annotations: Transaction.addToHistory.of(false),
+        });
+      },
+    );
+
     // Read-only is compartment-backed: reconfigure in place (scroll
     // state preserved) rather than remounting.
     watch(
@@ -175,6 +200,11 @@ export const AtomicCodeMirrorEditor = defineComponent({
       setReadOnly: (next: boolean) => runtime?.handle.setReadOnly(next),
     });
 
-    return () => h("div", { ref: rootEl, class: "atomic-cm-editor" });
+    return () =>
+      h("div", {
+        ref: rootEl,
+        class: "atomic-cm-editor",
+        onFocusin: () => emit("focus"),
+      });
   },
 });

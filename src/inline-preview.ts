@@ -1,7 +1,8 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import type { SyntaxNode } from "@lezer/common";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import {
   EditorSelection,
+  EditorState,
   Prec,
   StateEffect,
   StateField,
@@ -9,6 +10,7 @@ import {
   type Range,
   type Text,
 } from "@codemirror/state";
+import { insertNewlineContinueMarkupCommand } from "@codemirror/lang-markdown";
 import {
   Decoration,
   EditorView,
@@ -20,6 +22,7 @@ import {
 } from "@codemirror/view";
 import { treeGrowthEffect, treeProgressPlugin } from "./tree-progress";
 import { readOnlyFacet } from "./read-only";
+import { safeExternalUrl } from "./url-safety";
 
 // Inline preview — the Obsidian "Live Preview" model.
 //
@@ -49,8 +52,10 @@ export interface InlinePreviewConfig {
 }
 
 function defaultOnLinkClick(url: string): void {
+  const safe = safeExternalUrl(url);
+  if (!safe) return;
   try {
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(safe, "_blank", "noopener,noreferrer");
   } catch {
     // window.open can throw in sandboxed iframes etc. — silent failure
     // is fine; the caller can supply an opener that handles this.
@@ -63,7 +68,7 @@ const FREEZE_TAIL_MS = 100;
 
 const setFrozen = StateEffect.define<boolean>();
 
-const previewFrozenField = StateField.define<boolean>({
+export const previewFrozenField = StateField.define<boolean>({
   create: () => false,
   update(prev, tr) {
     for (const effect of tr.effects) {
@@ -262,16 +267,34 @@ class BulletWidget extends WidgetType {
 
 const BULLET_WIDGET = new BulletWidget();
 
+export function taskMarkerToggle(
+  state: EditorState,
+  pos: number,
+): { from: number; to: number; insert: string } | null {
+  if (pos < 0) return null;
+  const current = state.doc.sliceString(pos, pos + 3);
+  if (!/^\[[ xX]\]$/.test(current)) return null;
+  return {
+    from: pos,
+    to: pos + 3,
+    insert: /\[x\]/i.test(current) ? "[ ]" : "[x]",
+  };
+}
+
 class TaskCheckboxWidget extends WidgetType {
-  constructor(readonly checked: boolean) {
+  constructor(
+    readonly checked: boolean,
+    readonly readOnly: boolean,
+  ) {
     super();
   }
 
   eq(other: TaskCheckboxWidget): boolean {
-    return other.checked === this.checked;
+    return other.checked === this.checked && other.readOnly === this.readOnly;
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const readOnly = this.readOnly || view.state.readOnly || view.state.facet(readOnlyFacet);
     // The `.cm-atomic-list-marker` class provides the uniform
     // inline-block alcove shared by bullets, checkboxes, and
     // ordered numbers. We apply it directly to the `<input>` so
@@ -282,7 +305,10 @@ class TaskCheckboxWidget extends WidgetType {
     input.type = "checkbox";
     input.checked = this.checked;
     input.className = "cm-atomic-list-marker cm-atomic-task-checkbox";
+    input.disabled = readOnly;
+    input.tabIndex = readOnly ? -1 : 0;
     input.setAttribute("contenteditable", "false");
+    input.setAttribute("aria-label", this.checked ? "Mark task as not done" : "Mark task as done");
     input.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -290,12 +316,13 @@ class TaskCheckboxWidget extends WidgetType {
     input.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (view.state.readOnly || view.state.facet(readOnlyFacet)) return;
       const pos = view.posAtDOM(input);
       if (pos < 0) return;
-      const current = view.state.doc.sliceString(pos, pos + 3);
-      const next = /\[x\]/i.test(current) ? "[ ]" : "[x]";
-      if (current === next) return;
-      view.dispatch({ changes: { from: pos, to: pos + 3, insert: next } });
+      const change = taskMarkerToggle(view.state, pos);
+      if (!change) return;
+      view.dispatch({ changes: change });
+      view.focus();
     });
     return input;
   }
@@ -430,20 +457,30 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
   tree.iterate({
     enter: (node) => {
       if (node.name === "FencedCode") {
-        const firstLine = doc.lineAt(node.from).number;
-        const lastLine = doc.lineAt(node.to).number;
+        const firstLine = doc.lineAt(node.from);
+        const lastLine = doc.lineAt(node.to);
+        if (firstLine.number === lastLine.number) {
+          ranges.push(
+            Decoration.line({ class: "cm-atomic-code-first cm-atomic-code-last" }).range(
+              firstLine.from,
+            ),
+          );
+        } else {
+          ranges.push(Decoration.line({ class: "cm-atomic-code-first" }).range(firstLine.from));
+          ranges.push(Decoration.line({ class: "cm-atomic-code-last" }).range(lastLine.from));
+        }
         let anyActive = false;
-        for (let n = firstLine; n <= lastLine; n++) {
+        for (let n = firstLine.number; n <= lastLine.number; n++) {
           if (activeLines.has(n)) {
             anyActive = true;
             break;
           }
         }
         if (anyActive) {
-          for (let n = firstLine; n <= lastLine; n++) activeLines.add(n);
+          for (let n = firstLine.number; n <= lastLine.number; n++) activeLines.add(n);
         }
       }
-      if (node.name === "Link" && view.hasFocus) {
+      if (node.name === "Link" && view.hasFocus && !readOnly) {
         for (const range of state.selection.ranges) {
           // Inclusive overlap: cursor sitting exactly on either
           // boundary counts as inside, matching the UX where the
@@ -491,14 +528,19 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           shouldHide = !activeLines.has(lineNum);
         }
 
-        if (shouldHide) {
-          let hideTo = node.to;
-          if (node.name === "HeaderMark" || node.name === "QuoteMark") {
-            while (hideTo < doc.length && doc.sliceString(hideTo, hideTo + 1) === " ") {
-              hideTo++;
-            }
+        let hideTo = node.to;
+        if (node.name === "HeaderMark" || node.name === "QuoteMark") {
+          while (hideTo < doc.length && doc.sliceString(hideTo, hideTo + 1) === " ") {
+            hideTo++;
           }
+        }
+
+        if (shouldHide) {
           pushReplace(ranges, doc, node.from, hideTo);
+        } else if (node.name === "QuoteMark") {
+          ranges.push(
+            Decoration.mark({ class: "cm-atomic-quote-raw-marker" }).range(node.from, hideTo),
+          );
         }
       }
 
@@ -659,7 +701,9 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
       if (node.name === "Image" && node.from < node.to) {
         const imageLine = doc.lineAt(node.from);
         const lineNum = imageLine.number;
-        if (!activeLines.has(lineNum)) {
+        const imageActive =
+          activeLines.has(lineNum) && selectionStrictlyOverlaps(state, node.from, node.to);
+        if (!imageActive) {
           // Hide the raw `![alt](url)` on inactive lines so only the
           // rendered image block (emitted by the image-blocks state
           // field below the line) shows. We deliberately keep the
@@ -689,7 +733,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           node.to < doc.length && doc.sliceString(node.to, node.to + 1) === " ";
         const replaceTo = hasTrailingSpace ? node.to + 1 : node.to;
         pushReplace(ranges, doc, node.from, replaceTo, {
-          widget: new TaskCheckboxWidget(checked),
+          widget: new TaskCheckboxWidget(checked, readOnly),
         });
         if (checked) {
           const lineNum = doc.lineAt(node.from).number;
@@ -699,6 +743,14 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
       }
     },
   });
+
+  for (const number of activeLines) {
+    ranges.push(Decoration.line({ class: "cm-atomic-source-line" }).range(doc.line(number).from));
+  }
+
+  if (doc.length === 0 && !readOnly) {
+    ranges.push(Decoration.line({ class: "cm-atomic-placeholder" }).range(0));
+  }
 
   // Supplemental inline marks for the line containing the cursor.
   // CommonMark's flanking rules say that `**foo **` is not emphasis
@@ -711,7 +763,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
   // emitting the mark ourselves regardless of flanking. Once the
   // cursor leaves, lezer's opinion wins and the visual reverts to
   // what will actually persist when the line is serialized.
-  if (view.hasFocus) {
+  if (view.hasFocus && !readOnly) {
     const head = state.selection.main.head;
     const line = doc.lineAt(head);
     if (activeLines.has(line.number)) {
@@ -831,12 +883,300 @@ function indexOfUnconsumed(
   return -1;
 }
 
+function selectionOverlaps(state: EditorState, from: number, to: number): boolean {
+  for (const range of state.selection.ranges) {
+    if (range.from <= to && range.to >= from) return true;
+  }
+  return false;
+}
+
+function selectionStrictlyOverlaps(state: EditorState, from: number, to: number): boolean {
+  for (const range of state.selection.ranges) {
+    if (range.from < to && range.to > from) return true;
+  }
+  return false;
+}
+
+function nearestAncestor(node: SyntaxNode | null, name: string): SyntaxNode | null {
+  for (let current = node; current; current = current.parent) {
+    if (current.name === name) return current;
+  }
+  return null;
+}
+
+function spaceEnd(doc: Text, from: number): number {
+  let end = from;
+  while (end < doc.length && doc.sliceString(end, end + 1) === " ") end++;
+  return end;
+}
+
+// Hidden markers become atomic while focused and editable so arrow keys
+// skip them as a unit; revealed active-line marks stay navigable.
+export function buildAtomicRanges(state: EditorState, hasFocus: boolean): DecorationSet {
+  if (!hasFocus || state.readOnly || state.facet(readOnlyFacet)) return Decoration.none;
+  const { doc } = state;
+  const ranges: Range<Decoration>[] = [];
+  const add = (from: number, to: number) => {
+    if (to > from) ranges.push(Decoration.mark({}).range(from, to));
+  };
+
+  const activeLines = new Set<number>();
+  for (const range of state.selection.ranges) {
+    const firstLine = doc.lineAt(range.from).number;
+    const lastLine = doc.lineAt(range.to).number;
+    for (let number = firstLine; number <= lastLine; number++) activeLines.add(number);
+  }
+
+  const tree = ensureSyntaxTree(state, doc.length, 200) ?? syntaxTree(state);
+  tree.iterate({
+    enter: (node) => {
+      if (node.name === "Table") return false;
+
+      if (node.name === "FencedCode") {
+        const first = doc.lineAt(node.from).number;
+        const last = doc.lineAt(node.to).number;
+        let anyActive = false;
+        for (let number = first; number <= last; number++) {
+          if (activeLines.has(number)) {
+            anyActive = true;
+            break;
+          }
+        }
+        if (anyActive) {
+          for (let number = first; number <= last; number++) activeLines.add(number);
+        } else {
+          const info = node.node.getChild("CodeInfo");
+          if (info) add(info.from, info.to);
+          for (let child = node.node.firstChild; child; child = child.nextSibling) {
+            if (child.name === "CodeMark") add(child.from, child.to);
+          }
+        }
+        return false;
+      }
+
+      if (node.name === "HeaderMark" || node.name === "QuoteMark") {
+        if (activeLines.has(doc.lineAt(node.from).number)) return;
+        add(node.from, spaceEnd(doc, node.to));
+        return;
+      }
+
+      if (node.name === "Escape" && node.to - node.from >= 2) {
+        if (!activeLines.has(doc.lineAt(node.from).number)) add(node.from, node.from + 1);
+        return;
+      }
+
+      if (node.name === "HorizontalRule") {
+        const line = doc.lineAt(node.from);
+        if (!activeLines.has(line.number)) add(line.from, line.to);
+        return;
+      }
+
+      if (node.name === "HighlightMark" && node.from < node.to) {
+        if (!activeLines.has(doc.lineAt(node.from).number)) add(node.from, node.to);
+        return;
+      }
+
+      if (node.name === "TaskMarker" && node.from < node.to) {
+        const hasTrailingSpace = doc.sliceString(node.to, node.to + 1) === " ";
+        add(node.from, hasTrailingSpace ? node.to + 1 : node.to);
+        return;
+      }
+
+      if (node.name === "ListMark" && node.from < node.to) {
+        const line = doc.lineAt(node.from);
+        const taskLead = line.text.match(/^(\s*[-*+]\s+)\[[ xX]\]/);
+        const taskFrom = taskLead != null ? line.from + taskLead[1].length : undefined;
+        const markText = doc.sliceString(node.from, node.to);
+        const hasTrailingSpace = doc.sliceString(node.to, node.to + 1) === " ";
+        const markEnd = hasTrailingSpace ? node.to + 1 : node.to;
+        if (taskFrom !== undefined) {
+          add(node.from, taskFrom);
+        } else if (markText === "-" || markText === "*" || markText === "+") {
+          add(node.from, markEnd);
+        } else if (hasTrailingSpace) {
+          add(node.to, markEnd);
+        }
+
+        const listItem = nearestListItem(node.node);
+        if (listItem) {
+          const firstLine = doc.lineAt(listItem.from);
+          const lastLine = doc.lineAt(listItem.to);
+          for (let number = firstLine.number; number <= lastLine.number; number++) {
+            const ownedLine = doc.line(number);
+            const contentOffset = ownedLine.text.search(/\S/);
+            if (contentOffset < 0) continue;
+            const contentFrom = ownedLine.from + contentOffset;
+            const owner = nearestListItem(tree.resolve(contentFrom, 1));
+            if (!sameListItem(owner, listItem)) continue;
+            if (contentFrom > ownedLine.from) add(ownedLine.from, contentFrom);
+          }
+        }
+        return;
+      }
+
+      if (node.name === "Image" && node.from < node.to) {
+        const imageActive =
+          activeLines.has(doc.lineAt(node.from).number) &&
+          selectionStrictlyOverlaps(state, node.from, node.to);
+        if (!imageActive) {
+          add(node.from, node.to);
+          return false;
+        }
+        return;
+      }
+
+      if (node.name === "LinkMark" || node.name === "LinkTitle") {
+        if (node.from >= node.to) return;
+        const link = nearestAncestor(node.node.parent, "Link");
+        if (link) {
+          if (!selectionOverlaps(state, link.from, link.to)) add(node.from, node.to);
+          return;
+        }
+        if (!activeLines.has(doc.lineAt(node.from).number)) add(node.from, node.to);
+        return;
+      }
+
+      if (node.name === "URL" && node.from < node.to) {
+        const parent = node.node.parent;
+        if (parent?.name === "Link") {
+          const destination = linkDestinationUrl(parent, doc);
+          if (
+            destination?.from === node.from &&
+            !selectionOverlaps(state, parent.from, parent.to)
+          ) {
+            add(node.from, node.to);
+          }
+        }
+        return;
+      }
+
+      if (
+        node.name === "EmphasisMark" ||
+        node.name === "StrikethroughMark" ||
+        node.name === "CodeMark"
+      ) {
+        if (node.from < node.to && !activeLines.has(doc.lineAt(node.from).number)) {
+          add(node.from, node.to);
+        }
+      }
+    },
+  });
+
+  return Decoration.set(ranges, true);
+}
+
+export function escapeBlockSourceTarget(state: EditorState): number | null {
+  if (state.readOnly || state.facet(readOnlyFacet)) return null;
+  const { doc } = state;
+  const selection = state.selection.main;
+  const from = Math.min(selection.from, selection.to);
+  const to = Math.max(selection.from, selection.to);
+  const tree = ensureSyntaxTree(state, doc.length, 200) ?? syntaxTree(state);
+
+  const find = (name: string): SyntaxNode | null => {
+    for (const probe of [from, Math.max(0, to - 1), to]) {
+      for (const side of [1, -1] as const) {
+        let node: SyntaxNode | null = tree.resolveInner(Math.min(probe, doc.length), side);
+        for (; node; node = node.parent) {
+          if (node.name === name && node.from <= from && node.to >= to) return node;
+        }
+      }
+    }
+    return null;
+  };
+
+  const targetAfter = (end: number): number | null => {
+    if (end >= doc.length) return doc.length;
+    return doc.sliceString(end, end + 1) === "\n" ? end + 1 : Math.min(end + 1, doc.length);
+  };
+
+  const table = find("Table");
+  if (table) return targetAfter(table.to);
+  const fence = find("FencedCode");
+  if (fence) {
+    const info = fence.getChild("CodeInfo");
+    const infoText = info ? doc.sliceString(info.from, info.to).trim() : "";
+    if (/^mermaid(?:\s|$)/i.test(infoText)) return targetAfter(fence.to);
+  }
+  const image = find("Image");
+  if (image) return targetAfter(image.to);
+  return null;
+}
+
+interface LinkLabelRange {
+  linkFrom: number;
+  linkTo: number;
+  labelFrom: number;
+  labelTo: number;
+}
+
+function linkLabelRangeAt(tree: Tree, doc: Text, pos: number): LinkLabelRange | null {
+  const clamped = Math.max(0, Math.min(pos, doc.length));
+  const probes = [clamped, Math.max(0, clamped - 1), Math.min(doc.length, clamped + 1)];
+  for (const probe of probes) {
+    for (const side of [1, -1] as const) {
+      let node: SyntaxNode | null = tree.resolveInner(probe, side);
+      while (node && node.name !== "Link") node = node.parent;
+      if (!node || clamped < node.from || clamped > node.to) continue;
+      const marks = node.getChildren("LinkMark");
+      const open = marks.find(
+        (mark) => doc.sliceString(mark.from, mark.to) === "[" && mark.from === node.from,
+      );
+      if (!open) continue;
+      const close = marks.find(
+        (mark) => mark.from >= open.to && doc.sliceString(mark.from, mark.to) === "]",
+      );
+      if (!close) continue;
+      return {
+        linkFrom: node.from,
+        linkTo: node.to,
+        labelFrom: open.to,
+        labelTo: close.from,
+      };
+    }
+  }
+  return null;
+}
+
+function clampLinkSelectionPosition(tree: Tree, doc: Text, pos: number): number {
+  const range = linkLabelRangeAt(tree, doc, pos);
+  if (!range) return pos;
+  if (pos > range.linkFrom && pos < range.labelFrom) return range.labelFrom;
+  if (pos > range.labelTo && pos <= range.linkTo) return range.labelTo;
+  return pos;
+}
+
+// Dragging over rendered link text maps the DOM end of the label past the
+// hidden `](url)` syntax, so a copied selection would include the raw URL.
+// Snap pointer-selection endpoints back onto the visible label range.
+const linkSelectionFilter = EditorState.transactionFilter.of((tr) => {
+  if (!tr.isUserEvent("select.pointer") || !tr.selection) return tr;
+  const state = tr.startState;
+  const doc = state.doc;
+  const tree = syntaxTree(state);
+  let changed = false;
+  const ranges = tr.selection.ranges.map((range) => {
+    const anchor = clampLinkSelectionPosition(tree, doc, range.anchor);
+    const head = clampLinkSelectionPosition(tree, doc, range.head);
+    if (anchor === range.anchor && head === range.head) return range;
+    changed = true;
+    return EditorSelection.range(anchor, head);
+  });
+  if (!changed) return tr;
+  return state.update({
+    selection: EditorSelection.create(ranges, tr.selection.mainIndex),
+    userEvent: "select.pointer",
+  });
+});
+
 const inlinePreviewPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
+    atomics: DecorationSet;
 
     constructor(view: EditorView) {
       this.decorations = buildInlineDecorations(view);
+      this.atomics = buildAtomicRanges(view.state, view.hasFocus);
     }
 
     update(update: ViewUpdate) {
@@ -894,11 +1234,14 @@ const inlinePreviewPlugin = ViewPlugin.fromClass(
         readOnlyChanged
       ) {
         this.decorations = buildInlineDecorations(update.view);
+        this.atomics = buildAtomicRanges(update.state, update.view.hasFocus);
       }
     }
   },
   {
     decorations: (v) => v.decorations,
+    provide: (plugin) =>
+      EditorView.atomicRanges.of((view) => view.plugin(plugin)?.atomics ?? Decoration.none),
   },
 );
 
@@ -1073,15 +1416,25 @@ export function inlinePreview(config: InlinePreviewConfig = {}): Extension {
   const { onLinkClick = defaultOnLinkClick } = config;
   return [
     previewFrozenField,
+    linkSelectionFilter,
     inlinePreviewPlugin,
     fencedCodeSelectionPlugin,
     freezeMousePlugin,
     treeProgressPlugin,
     makeLinkClickHandler(onLinkClick),
     // Prec.highest to beat @codemirror/lang-markdown's own Enter
-    // handler, which is registered internally by the `markdown()`
-    // extension (not just via the exported markdownKeymap) and
-    // otherwise wins precedence.
-    Prec.highest(keymap.of([{ key: "Enter", run: insertTightListItem }])),
+    // handler, which is registered at Prec.high internally by the
+    // `markdown()` extension. `insertTightListItem` owns bullet/task
+    // continuations; the configured built-in covers ordered lists,
+    // quotes, etc. with tight-list mode so empty second items exit.
+    Prec.highest(
+      keymap.of([
+        { key: "Enter", run: insertTightListItem },
+        {
+          key: "Enter",
+          run: insertNewlineContinueMarkupCommand({ nonTightLists: false }),
+        },
+      ]),
+    ),
   ];
 }

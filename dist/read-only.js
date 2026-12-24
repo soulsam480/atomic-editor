@@ -29,9 +29,8 @@ export const readOnlyFacet = Facet.define({
  *     triggers and the whole doc stays rendered.
  *   - `EditorState.readOnly.of(ro)` — defense-in-depth. Blocks
  *     paste / drop / IME edits and sets `state.readOnly` for any
- *     consumer command that checks it. It does NOT block our explicit
- *     checkbox `view.dispatch`, so checkbox toggling keeps working by
- *     design.
+ *     consumer command that checks it. Checkboxes also disable and
+ *     ignore toggles in reading mode.
  *
  * In read-only the editor DOM also gets a `cm-atomic-readonly` class as
  * a styling hook (whole-link pointer cursor, inert table cells, etc.).

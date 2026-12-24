@@ -7,21 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Until the package reaches `1.0.0`, minor versions may include breaking API
 changes as the public surface stabilizes.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-24
 
 ### Added
 
-- Opt-in `mermaidBlocks()` extension. Fences with a `mermaid` info string
-  render through a dynamically imported Pele renderer; the Source button
-  returns to the fence and read-only mode hides that button. Diagram colors
-  follow the editor's CSS-variable theme. `MermaidBlocksConfig` supports a
-  pixel `maxWidth` cap.
+- Selection formatting toolbar (`formatToolbar()` / `formatToolbarPlugin`)
+  on non-empty selections: bold, italic, strikethrough, inline code, link,
+  bullet/ordered/task lists, blockquote and code block. The runtime binds
+  Mod-b, Mod-i, Mod-e and Mod-Shift-x to the same inline actions.
+- Escape leaves table, mermaid and image source blocks through
+  `escapeBlockSourceTarget`, including blocks at the end of the document.
+- Atomic ranges for hidden syntax so arrow keys skip hidden markers; an empty
+  document shows a "Start writing…" placeholder.
+- Mermaid fences render by default in the runtime and Vue component.
+  `mermaidBlocks()` remains exported for custom compositions. Empty fences
+  show an empty-diagram card; invalid diagrams keep their source and error
+  message visible.
+- External `markdownSource` updates sync into the mounted view in place
+  (selection clamped, not added to undo history), and the Vue component
+  emits `@focus`.
+- `safeExternalUrl` protocol allowlist (`http:`, `https:`, `mailto:`,
+  `tel:`) applied to every default link opener. Hidden link syntax is
+  excluded from pointer selections so dragging over a rendered link copies
+  only its label.
+- Exported helpers: `formatToolbar`, `formatToolbarPlugin`,
+  `format-actions` helpers/types, and `safeExternalUrl`.
+- Linear-style writing surface: 15px/24px body at weight 450, 688px box with
+  a 640px measure, refreshed heading scale, hairline code blocks and tables,
+  styled blockquote gutters, checkboxes, placeholder and bubble toolbar.
 
 ### Changed
 
-- `--atomic-editor-measure` now defaults to 80% of the editor width, with
-  full width below 720px. The demo's reading-column stripe follows the same
-  default.
+- **Breaking:** read-only mode now disables task checkboxes (`disabled`,
+  `tabIndex = -1`) and ignores toggles. Previously checkboxes could still be
+  toggled in reading mode.
+- Mermaid blocks moved from opt-in to the default runtime extension stack.
+- Tight-list Enter uses `insertNewlineContinueMarkupCommand({ nonTightLists:
+false })` so pressing Enter on an empty second list item exits instead of
+  inserting a blank line (bullets, ordered lists and task lists).
+- `--atomic-editor-measure` now defaults to `688px` (a 640px measure with
+  24px gutters); `--atomic-editor-body-size` defaults to `0.9375rem` and
+  `--atomic-editor-body-leading` to `1.6`.
+- IME composition guards added to the three markdown input helpers.
+
+### Fixed
+
+- Toggling italic with the caret between a bold opener's stars no longer
+  consumes the opener.
+- Reversed selections normalize correctly in link-active detection.
+- Unsafe URLs (`javascript:`, `data:`, `vbscript:`, `file:`, `blob:`) are
+  rejected by default link openers; rendered links are spans without hrefs.
+- Mermaid decorations rebuild on reconfigure transactions.
 
 ## [0.7.0]
 

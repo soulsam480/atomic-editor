@@ -91,8 +91,9 @@ class MermaidWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const empty = this.code.trim().length === 0;
     const wrap = document.createElement("div");
-    wrap.className = "cm-atomic-mermaid";
+    wrap.className = empty ? "cm-atomic-mermaid cm-atomic-mermaid-empty" : "cm-atomic-mermaid";
 
     const sourceButton = document.createElement("button");
     sourceButton.type = "button";
@@ -124,8 +125,17 @@ class MermaidWidget extends WidgetType {
     // failure surface if Pele rejects the source. Removed on success.
     const placeholder = document.createElement("pre");
     placeholder.className = "cm-atomic-mermaid-placeholder";
-    placeholder.textContent = this.code;
+    placeholder.textContent = empty ? "Empty mermaid diagram" : this.code;
     diagram.appendChild(placeholder);
+
+    const errorMessage = (error: unknown): string =>
+      error instanceof Error ? error.message : String(error);
+    const showError = (error: unknown): void => {
+      placeholder.textContent = `${this.code}\n\n${errorMessage(error)}`;
+      placeholder.classList.add("cm-atomic-mermaid-error");
+      for (const stale of diagram.querySelectorAll(".pele-error")) stale.remove();
+      if (placeholder.parentNode !== diagram) diagram.prepend(placeholder);
+    };
 
     let destroyed = false;
     let frame = 0;
@@ -144,26 +154,31 @@ class MermaidWidget extends WidgetType {
       void import("pele")
         .then(({ mount }) => {
           if (destroyed) return;
-          handle = mount(diagram, this.code, {
+          const mounted = mount(diagram, this.code, {
             zoom: "auto",
             onRender: () => view.requestMeasure(),
+            onError: (error: unknown) => {
+              if (!destroyed) showError(error);
+            },
             ...(this.maxWidth ? { maxWidth: this.maxWidth } : {}),
           });
-          placeholder.remove();
+          handle = mounted;
+          if (mounted.error !== undefined) showError(mounted.error);
+          else placeholder.remove();
         })
         .catch((error: unknown) => {
           if (destroyed) return;
-          const message = error instanceof Error ? error.message : String(error);
-          placeholder.textContent = `${this.code}\n\n${message}`;
-          placeholder.classList.add("cm-atomic-mermaid-error");
+          showError(error);
         });
     };
 
     // The observer catches attachment; the rAF catches the case where the
     // widget was already attached before we started watching.
-    observer = new MutationObserver(start);
-    observer.observe(view.dom, { childList: true, subtree: true });
-    frame = requestAnimationFrame(start);
+    if (!empty) {
+      observer = new MutationObserver(start);
+      observer.observe(view.dom, { childList: true, subtree: true });
+      frame = requestAnimationFrame(start);
+    }
 
     cleanups.set(wrap, () => {
       destroyed = true;
@@ -202,7 +217,7 @@ export function buildMermaidBlocks(
     if (!readOnly && includeSelection) {
       let active = false;
       for (const range of state.selection.ranges) {
-        if (range.from <= fence.to && range.to >= fence.from) {
+        if (range.from < fence.to && range.to > fence.from) {
           active = true;
           break;
         }
@@ -229,6 +244,9 @@ function mermaidField(config: MermaidBlocksConfig) {
     update(deco, tr) {
       for (const effect of tr.effects) {
         if (effect.is(treeGrowthEffect)) return buildMermaidBlocks(tr.state, config);
+      }
+      if (tr.reconfigured) {
+        return buildMermaidBlocks(tr.state, config);
       }
       if (tr.startState.facet(readOnlyFacet) !== tr.state.facet(readOnlyFacet)) {
         return buildMermaidBlocks(tr.state, config);

@@ -8,6 +8,8 @@ import { EditorView } from "@codemirror/view";
 // closer so `*|*` becomes `* |` before item text is entered.
 export const startAsteriskList = Prec.highest(EditorView.inputHandler.of(startAsteriskListInput));
 export function startAsteriskListInput(view, from, to, text) {
+    if (view.composing)
+        return false;
     if (text !== " " || from !== to)
         return false;
     const { state } = view;
@@ -51,7 +53,9 @@ export function startAsteriskListInput(view, from, to, text) {
 //
 // Runs at Prec.high so it beats closeBrackets' input handler when
 // both want to act on the keystroke.
-export const extendEmphasisPair = Prec.high(EditorView.inputHandler.of((view, from, to, text) => {
+export function extendEmphasisPairInput(view, from, to, text) {
+    if (view.composing)
+        return false;
     if (text !== "*" && text !== "_")
         return false;
     const { state } = view;
@@ -67,7 +71,8 @@ export const extendEmphasisPair = Prec.high(EditorView.inputHandler.of((view, fr
         selection: { anchor: from + 1 },
     });
     return true;
-}));
+}
+export const extendEmphasisPair = Prec.high(EditorView.inputHandler.of(extendEmphasisPairInput));
 // Auto-close markdown code fences.
 //
 // When the user completes an opening fence at the start of a line:
@@ -86,6 +91,8 @@ export const extendEmphasisPair = Prec.high(EditorView.inputHandler.of((view, fr
 // typing ``` is likely the user's manual closing fence.
 export const autoCloseCodeFence = Prec.highest(EditorView.inputHandler.of(autoCloseCodeFenceInput));
 export function autoCloseCodeFenceInput(view, from, to, text) {
+    if (view.composing)
+        return false;
     if (text !== "`" || from !== to)
         return false;
     const { state } = view;

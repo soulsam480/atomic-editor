@@ -147,7 +147,7 @@ describe("read-only mode", () => {
     expect(onLinkClick).toHaveBeenCalledWith("https://example.com/docs");
   });
 
-  it("keeps task checkboxes toggleable in read-only", () => {
+  it("keeps task checkboxes disabled and inert in read-only", () => {
     const onMarkdownChange = vi.fn();
     const { host } = mountEditor({
       markdownSource: "- [ ] buy milk",
@@ -157,10 +157,13 @@ describe("read-only mode", () => {
 
     const checkbox = host.querySelector<HTMLInputElement>("input.cm-atomic-task-checkbox");
     expect(checkbox).not.toBeNull();
+    expect(checkbox?.disabled).toBe(true);
+    expect(checkbox?.tabIndex).toBe(-1);
+    expect(checkbox?.getAttribute("aria-label")).toBe("Mark task as done");
     checkbox?.dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
     );
-    expect(onMarkdownChange).toHaveBeenCalledWith("- [x] buy milk");
+    expect(onMarkdownChange).not.toHaveBeenCalled();
   });
 
   it("blocks a stale table menu action after switching to read-only", async () => {

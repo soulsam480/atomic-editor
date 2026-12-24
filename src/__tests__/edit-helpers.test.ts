@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { autoCloseCodeFenceInput, startAsteriskListInput } from "../edit-helpers";
+import {
+  autoCloseCodeFenceInput,
+  extendEmphasisPairInput,
+  startAsteriskListInput,
+} from "../edit-helpers";
 
 const views: EditorView[] = [];
 const hosts: HTMLElement[] = [];
@@ -77,6 +81,31 @@ describe("startAsteriskListInput", () => {
 
     expect(startAsteriskListInput(view, 1, 1, " ")).toBe(false);
     expect(view.state.doc.toString()).toBe("*");
+  });
+});
+
+describe("IME composition guards", () => {
+  it("does not run input handlers while composing", () => {
+    const state = EditorState.create({
+      doc: "**",
+      selection: { anchor: 1 },
+      extensions: [markdown({ base: markdownLanguage })],
+    });
+    let dispatched = false;
+    const composingView = {
+      composing: true,
+      get state() {
+        return state;
+      },
+      dispatch() {
+        dispatched = true;
+      },
+    } as unknown as EditorView;
+
+    expect(startAsteriskListInput(composingView, 1, 1, " ")).toBe(false);
+    expect(extendEmphasisPairInput(composingView, 1, 1, "*")).toBe(false);
+    expect(autoCloseCodeFenceInput(composingView, 1, 1, "`")).toBe(false);
+    expect(dispatched).toBe(false);
   });
 });
 
