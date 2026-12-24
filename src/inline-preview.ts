@@ -18,6 +18,7 @@ import {
   WidgetType,
   keymap,
   type DecorationSet,
+  type Rect,
   type ViewUpdate,
 } from "@codemirror/view";
 import { treeGrowthEffect, treeProgressPlugin } from "./tree-progress";
@@ -260,9 +261,61 @@ class BulletWidget extends WidgetType {
     span.textContent = "•";
     return span;
   }
+  coordsAt(dom: HTMLElement, pos: number, _side: number): Rect | null {
+    return inlineListWidgetCoords(dom, pos);
+  }
   ignoreEvent(): boolean {
     return false;
   }
+}
+
+const fontBoxCache = new Map<string, number>();
+
+function textBoxHeight(style: CSSStyleDeclaration, doc: Document): number {
+  const font = `${style.fontStyle || "normal"} ${style.fontVariant || "normal"} ${
+    style.fontWeight || "400"
+  } ${style.fontSize || "16px"} ${style.fontFamily || "sans-serif"}`;
+  const cached = fontBoxCache.get(font);
+  if (cached !== undefined) return cached;
+  let height = Number.NaN;
+  try {
+    const ctx = doc.createElement("canvas").getContext("2d");
+    if (ctx) {
+      ctx.font = font;
+      const metrics = ctx.measureText("Mg");
+      const ascent = metrics.fontBoundingBoxAscent;
+      const descent = metrics.fontBoundingBoxDescent;
+      if (Number.isFinite(ascent) && Number.isFinite(descent)) height = ascent + descent;
+    }
+  } catch {
+    // Fall through to the font-size estimate.
+  }
+  if (!Number.isFinite(height)) height = (parseFloat(style.fontSize) || 16) * 1.13;
+  fontBoxCache.set(font, height);
+  return height;
+}
+
+// CM6 measures inline widgets from their root DOM rect, so an inline-grid
+// checkbox would make the caret adopt its 1.05em square (and the caret at
+// the trailing edge would sit inside the margin-right gutter).
+// Report ordinary line-text metrics at the widget's layout edges instead:
+// same font-box height/top as adjacent text, and the full alcove width
+// including margins, so both caret directions agree.
+function inlineListWidgetCoords(dom: HTMLElement, pos: number): Rect | null {
+  const line = dom.closest(".cm-line");
+  if (!(line instanceof HTMLElement)) return null;
+  const lineRect = line.getBoundingClientRect();
+  const lineStyle = getComputedStyle(line);
+  const domStyle = getComputedStyle(dom);
+  const boxHeight = textBoxHeight(lineStyle, dom.ownerDocument);
+  const lineHeight = parseFloat(lineStyle.lineHeight) || lineRect.height;
+  const paddingTop = parseFloat(lineStyle.paddingTop) || 0;
+  const top = lineRect.top + paddingTop + Math.floor((lineHeight - boxHeight) / 2);
+  const rect = dom.getBoundingClientRect();
+  const marginLeft = parseFloat(domStyle.marginLeft) || 0;
+  const marginRight = parseFloat(domStyle.marginRight) || 0;
+  const x = pos <= 0 ? rect.left - marginLeft : rect.right + marginRight;
+  return { left: x, right: x, top, bottom: top + boxHeight };
 }
 
 const BULLET_WIDGET = new BulletWidget();
@@ -325,6 +378,10 @@ class TaskCheckboxWidget extends WidgetType {
       view.focus();
     });
     return input;
+  }
+
+  coordsAt(dom: HTMLElement, pos: number, _side: number): Rect | null {
+    return inlineListWidgetCoords(dom, pos);
   }
 
   ignoreEvent(event: Event): boolean {

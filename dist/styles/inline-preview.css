@@ -87,7 +87,9 @@
   }
 }
 
-.atomic-cm-editor .cm-editor .cm-line {
+/* :where keeps the base line rule at one-class specificity so the
+ * per-block line rules below (headings, blockquotes, fenced code) win. */
+:where(.atomic-cm-editor .cm-editor) .cm-line {
   padding: 0;
   line-height: inherit;
   position: relative;
@@ -401,8 +403,15 @@
 }
 
 .cm-atomic-wiki-link-hidden-syntax {
+  /* Zero-width without font-size: 0 so adjacent caret keeps normal text height. */
   color: transparent;
-  font-size: 0;
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+  transform: scaleX(0);
+  transform-origin: left center;
   letter-spacing: 0;
   user-select: none;
 }

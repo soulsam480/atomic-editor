@@ -52,6 +52,11 @@ false })` so pressing Enter on an empty second list item exits instead of
 
 ### Fixed
 
+- Caret metrics at task checkboxes and bullet markers now match adjacent text
+  in height and text-column alignment, consistently in both arrow directions;
+  wiki-link hidden syntax no longer collapses the caret.
+- Base `.cm-line` specificity no longer overrides heading, blockquote and
+  fenced-code padding and line-height rules.
 - Toggling italic with the caret between a bold opener's stars no longer
   consumes the opener.
 - Reversed selections normalize correctly in link-active detection.
