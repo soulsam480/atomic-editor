@@ -1,4 +1,5 @@
 import { describe, expect, it, afterEach, vi } from "vitest";
+import { nextTick } from "vue";
 import { mount } from "@vue/test-utils";
 import { EditorView } from "@codemirror/view";
 import {
@@ -161,6 +162,26 @@ describe("AtomicCodeMirrorEditor", () => {
     const highlight = host.querySelector(".cm-atomic-table-cell-source .cm-atomic-highlight");
     expect(highlight).not.toBeNull();
     expect(highlight?.textContent).toContain("glow");
+  });
+
+  it("syncs external markdownSource updates in place without touching undo history", async () => {
+    const { wrapper, handle } = mountEditor({ markdownSource: "short", documentId: "doc-1" });
+    const view = handle.view;
+    view.dispatch({ selection: { anchor: 5 } });
+    await wrapper.setProps({ markdownSource: "a much longer document", documentId: "doc-1" });
+    await nextTick();
+    expect(handle.view).toBe(view);
+    expect(handle.getMarkdown()).toBe("a much longer document");
+    expect(handle.view.state.selection.main.head).toBe(5);
+    handle.undo();
+    expect(handle.getMarkdown()).toBe("a much longer document");
+  });
+
+  it("emits focus when the editor receives focus", () => {
+    const onFocus = vi.fn();
+    const { handle } = mountEditor({ markdownSource: "hello", onFocus } as EditorProps);
+    handle.focus();
+    expect(onFocus).toHaveBeenCalled();
   });
 
   it("paints selected fenced code above the block backdrop", () => {

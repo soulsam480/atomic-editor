@@ -45,8 +45,14 @@ base — extracted to stand on its own, and hardened on real user documents.
   horizontally inside a contained wrapper instead of stretching the page.
 - **Wiki links.** `[[target]]` / `[[target|label]]` with async resolution,
   autocomplete, and click-to-open — for knowledge-base-style cross-linking.
-- **Smart lists.** Enter continues tight bullets and task checkboxes, Enter on
-  an empty item dedents, and `- [ ]` becomes a real, clickable checkbox.
+- **Smart lists.** Enter continues tight bullets, ordered lists and task
+  checkboxes, Enter on an empty item exits, and `- [ ]` becomes a real,
+  clickable checkbox.
+- **Selection formatting toolbar.** Select text to get a compact bubble
+  toolbar for inline and block formatting (Mod-b / Mod-i / Mod-e /
+  Mod-Shift-x shortcuts are bound too).
+- **Mermaid diagrams.** Fences tagged `mermaid` render through Pele on demand,
+  with source reveal on cursor or the Source button.
 - **Bring-your-own syntax highlighting.** No grammars ship with the
   editor; pass the `@codemirror/lang-*` packages you want, each
   lazy-loaded the first time a fence uses it so unused languages never
@@ -95,6 +101,11 @@ createApp({
 The editor fills its parent — wrap it in a height-bounded flex or grid
 container.
 
+Changing `markdownSource` updates the mounted document in place (selection
+clamped, not recorded in undo history); changing `documentId` remounts the
+view so undo and cursor state don't bleed between notes. The component also
+emits `@focus` when the editor receives focus.
+
 ### Imperative handle
 
 Reach for the exposed handle if you need to drive the editor from
@@ -136,8 +147,8 @@ h(AtomicCodeMirrorEditor, { markdownSource: "…", readOnly: true });
 
 In read-only mode the whole document stays rendered — source never
 reveals under a caret — typing / paste / table editing are disabled,
-and clicking a link (anywhere on it, not just the trailing icon) opens
-it instead of placing a caret. Task checkboxes stay toggleable.
+task checkboxes are disabled and inert, and clicking a link (anywhere on
+it, not just the trailing icon) opens it instead of placing a caret.
 
 `readOnly` is backed by a CodeMirror `Compartment`, so flipping it
 reconfigures the live view in place — scroll position is preserved, no
@@ -231,9 +242,10 @@ the `WikiLinkSuggestion` / `WikiLinkResolvedTarget` types.
 
 ## Mermaid diagrams
 
-Mermaid fences render as diagrams when you opt in with `mermaidBlocks()`.
+Mermaid fences are enabled by default in the runtime and Vue component.
 The renderer (`pele`) is loaded on demand, so editors that never show a
-diagram never download it.
+diagram never download it. Use `mermaidBlocks()` when composing a custom
+editor without the default runtime:
 
 ````ts
 import { h } from "vue";
@@ -248,8 +260,10 @@ h(AtomicCodeMirrorEditor, {
 A fence counts when its info string is `mermaid` or begins with `mermaid `.
 The whole fence is replaced by the diagram; move the cursor into it to edit
 the source, or use the Source button that appears on hover. The button is
-hidden in read-only mode. `mermaidBlocks({ maxWidth: 640 })` caps the SVG
-width in pixels.
+hidden in read-only mode. Empty fences render an empty-diagram card, and
+invalid diagrams keep their source and error message visible.
+`mermaidBlocks({ maxWidth: 640 })` caps the SVG width in pixels (available on
+custom `extensions`; the default runtime uses the uncapped config).
 
 Pele's colors come from `--pele-*` variables. The stylesheet maps them to
 the `--atomic-editor-*` tokens, so diagrams recolor with the editor theme
@@ -276,9 +290,10 @@ re-maps the same variables.
 | --------------------------------- | --------------------------------------------------- |
 | `--atomic-editor-font`            | system sans                                         |
 | `--atomic-editor-font-mono`       | system mono                                         |
-| `--atomic-editor-body-size`       | `1.0625rem`                                         |
-| `--atomic-editor-body-leading`    | `1.7`                                               |
-| `--atomic-editor-measure`         | `80%` of the editor width                           |
+| `--atomic-editor-body-size`       | `0.9375rem` (15px)                                  |
+| `--atomic-editor-body-leading`    | `1.6`                                               |
+| `--atomic-editor-body-weight`     | `450`                                               |
+| `--atomic-editor-measure`         | `688px` box (640px measure with 24px gutters)       |
 | `--atomic-editor-fg`              | `#dcddde`                                           |
 | `--atomic-editor-fg-muted`        | `#888`                                              |
 | `--atomic-editor-fg-faint`        | `#666`                                              |
@@ -309,9 +324,9 @@ re-maps the same variables.
 | `--atomic-editor-hl-invalid`      | `#ff5370`                                           |
 
 `--atomic-editor-measure` controls the text column, not the editor frame.
-It defaults to 80% of the editor width and falls back to full width below
-720px. Set it to a `ch` value such as `70ch` if you prefer a fixed reading
-measure.
+It defaults to a `688px` box; its 24px inline padding leaves a 640px
+measure on wide screens, and the column fills narrower viewports. Set it to
+a `ch` value such as `70ch` if you prefer a fixed reading measure.
 
 ## Extending with plugins
 
@@ -357,8 +372,10 @@ is exported individually so you can assemble a fully custom editor:
 ```ts
 import {
   inlinePreview, // live preview decorations
+  formatToolbar, // selection bubble toolbar
   imageBlocks, // rendered image widgets
   tables, // WYSIWYG table widget
+  mermaidBlocks, // mermaid diagrams
   wikiLinks, // [[...]] links
   atomicEditorTheme,
   atomicMarkdownSyntax,

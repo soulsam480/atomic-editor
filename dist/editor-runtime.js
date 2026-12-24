@@ -7,22 +7,45 @@ import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-mar
 import { SearchQuery } from "@codemirror/search";
 import { atomicEditorTheme, atomicMarkdownSyntax } from "./atomic-theme";
 import { autoCloseCodeFence, extendEmphasisPair, startAsteriskList } from "./edit-helpers";
+import { toggleInlineFormat } from "./format-actions";
+import { formatToolbarPlugin } from "./format-toolbar";
 import { imageBlocks } from "./image-blocks";
 import { highlightMarkdown } from "./highlight";
-import { inlinePreview } from "./inline-preview";
-import { readOnlyExtension } from "./read-only";
+import { escapeBlockSourceTarget, inlinePreview } from "./inline-preview";
+import { mermaidBlocks } from "./mermaid-blocks";
+import { readOnlyExtension, readOnlyFacet } from "./read-only";
 import { tables } from "./table-widget";
+import { safeExternalUrl } from "./url-safety";
 // Stable references so callers that don't pass `codeLanguages` or
 // `extensions` don't force a rebuild.
 const EMPTY_CODE_LANGUAGES = [];
 const EMPTY_EXTENSIONS = [];
 function defaultOpenLink(url) {
+    const safe = safeExternalUrl(url);
+    if (!safe)
+        return;
     try {
-        window.open(url, "_blank", "noopener,noreferrer");
+        window.open(safe, "_blank", "noopener,noreferrer");
     }
     catch {
         // window.open can throw in sandboxed iframes etc.
     }
+}
+function runInlineFormat(kind) {
+    return (view) => {
+        const state = view.state;
+        if (state.readOnly || state.facet(readOnlyFacet))
+            return false;
+        const edit = toggleInlineFormat(state, state.selection.main, kind);
+        if (edit) {
+            view.dispatch({
+                changes: edit.changes,
+                selection: edit.selection,
+                userEvent: "input.format",
+            });
+        }
+        return true;
+    };
 }
 export function createEditorRuntime(parent, options) {
     const { markdown: markdownSource, initialRevealText, readOnly = false, onMarkdownChange, onLinkClick, codeLanguages = EMPTY_CODE_LANGUAGES, extensions = EMPTY_EXTENSIONS, } = options;
@@ -71,6 +94,20 @@ export function createEditorRuntime(parent, options) {
                 atomicMarkdownSyntax,
                 atomicEditorTheme,
                 keymap.of([
+                    { key: "Mod-b", run: runInlineFormat("bold"), preventDefault: true },
+                    { key: "Mod-i", run: runInlineFormat("italic"), preventDefault: true },
+                    { key: "Mod-e", run: runInlineFormat("code"), preventDefault: true },
+                    { key: "Mod-Shift-x", run: runInlineFormat("strike"), preventDefault: true },
+                    {
+                        key: "Escape",
+                        run: (view) => {
+                            const target = escapeBlockSourceTarget(view.state);
+                            if (target == null)
+                                return false;
+                            view.dispatch({ selection: { anchor: target } });
+                            return true;
+                        },
+                    },
                     ...closeBracketsKeymap,
                     ...historyKeymap,
                     ...markdownKeymap,
@@ -79,7 +116,9 @@ export function createEditorRuntime(parent, options) {
                 ]),
                 tables({ onLinkClick: linkClick }),
                 imageBlocks(),
+                mermaidBlocks(),
                 inlinePreview({ onLinkClick: linkClick }),
+                formatToolbarPlugin,
                 EditorView.updateListener.of((update) => {
                     if (!update.docChanged)
                         return;

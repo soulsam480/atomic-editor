@@ -14,6 +14,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { matchHighlight } from "./highlight";
 import { treeGrowthEffect, treeProgressPlugin } from "./tree-progress";
 import { readOnlyFacet } from "./read-only";
+import { safeExternalUrl } from "./url-safety";
 
 // GFM tables as a WYSIWYG block widget.
 //
@@ -1301,8 +1302,10 @@ export interface TablesConfig {
 }
 
 const defaultLinkOpener = (url: string): void => {
+  const safe = safeExternalUrl(url);
+  if (!safe) return;
   try {
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(safe, "_blank", "noopener,noreferrer");
   } catch {
     // window.open can throw in sandboxed iframes etc.
   }

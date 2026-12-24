@@ -91,11 +91,11 @@ export const atomicEditorTheme = EditorView.theme({
 // etc.) adopt a Material Palenight palette tuned for dark backgrounds;
 // override any color via the `--atomic-editor-hl-*` CSS variables.
 export const atomicMarkdownHighlight = HighlightStyle.define([
-    { tag: t.heading1, fontWeight: "700" },
-    { tag: t.heading2, fontWeight: "700" },
-    { tag: t.heading3, fontWeight: "700" },
-    { tag: t.heading4, fontWeight: "700" },
-    { tag: [t.heading5, t.heading6], fontWeight: "700" },
+    { tag: t.heading1, fontWeight: "650" },
+    { tag: t.heading2, fontWeight: "620" },
+    { tag: t.heading3, fontWeight: "600" },
+    { tag: t.heading4, fontWeight: "600" },
+    { tag: [t.heading5, t.heading6], fontWeight: "600" },
     { tag: t.strong, fontWeight: "700", color: "var(--atomic-editor-fg, #dcddde)" },
     { tag: t.emphasis, fontStyle: "italic", color: "var(--atomic-editor-fg, #dcddde)" },
     {

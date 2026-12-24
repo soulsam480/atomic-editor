@@ -16,6 +16,7 @@ export function startAsteriskListInput(
   to: number,
   text: string,
 ): boolean {
+  if (view.composing) return false;
   if (text !== " " || from !== to) return false;
 
   const { state } = view;
@@ -63,24 +64,30 @@ export function startAsteriskListInput(
 //
 // Runs at Prec.high so it beats closeBrackets' input handler when
 // both want to act on the keystroke.
-export const extendEmphasisPair = Prec.high(
-  EditorView.inputHandler.of((view, from, to, text) => {
-    if (text !== "*" && text !== "_") return false;
-    const { state } = view;
-    const sel = state.selection.main;
-    if (!sel.empty || from !== to) return false;
+export function extendEmphasisPairInput(
+  view: EditorView,
+  from: number,
+  to: number,
+  text: string,
+): boolean {
+  if (view.composing) return false;
+  if (text !== "*" && text !== "_") return false;
+  const { state } = view;
+  const sel = state.selection.main;
+  if (!sel.empty || from !== to) return false;
 
-    const before = state.doc.sliceString(Math.max(0, from - 1), from);
-    const after = state.doc.sliceString(from, Math.min(state.doc.length, from + 1));
-    if (before !== text || after !== text) return false;
+  const before = state.doc.sliceString(Math.max(0, from - 1), from);
+  const after = state.doc.sliceString(from, Math.min(state.doc.length, from + 1));
+  if (before !== text || after !== text) return false;
 
-    view.dispatch({
-      changes: { from, insert: text + text },
-      selection: { anchor: from + 1 },
-    });
-    return true;
-  }),
-);
+  view.dispatch({
+    changes: { from, insert: text + text },
+    selection: { anchor: from + 1 },
+  });
+  return true;
+}
+
+export const extendEmphasisPair = Prec.high(EditorView.inputHandler.of(extendEmphasisPairInput));
 
 // Auto-close markdown code fences.
 //
@@ -106,6 +113,7 @@ export function autoCloseCodeFenceInput(
   to: number,
   text: string,
 ): boolean {
+  if (view.composing) return false;
   if (text !== "`" || from !== to) return false;
 
   const { state } = view;

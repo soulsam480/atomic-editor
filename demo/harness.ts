@@ -8,7 +8,11 @@ import {
   ref,
   watch,
 } from "vue";
-import { AtomicCodeMirrorEditor, type AtomicCodeMirrorEditorHandle } from "@atomic-editor/editor";
+import {
+  AtomicCodeMirrorEditor,
+  wikiLinks,
+  type AtomicCodeMirrorEditorHandle,
+} from "@atomic-editor/editor";
 import "@atomic-editor/editor/styles.css";
 import "./harness.css";
 
@@ -17,6 +21,7 @@ type HarnessTheme = "dark" | "light";
 interface HarnessOptions {
   readOnly?: boolean;
   theme?: HarnessTheme;
+  wikiLinks?: boolean;
 }
 
 interface HarnessController {
@@ -40,6 +45,7 @@ const Harness = defineComponent({
     const markdown = ref("# harness ready");
     const readOnly = ref(false);
     const theme = ref<HarnessTheme>("dark");
+    const wikiLinksEnabled = ref(false);
     const revision = ref(0);
     let pendingLoad: (() => void) | null = null;
 
@@ -52,6 +58,7 @@ const Harness = defineComponent({
             markdown.value = nextMarkdown;
             readOnly.value = options.readOnly ?? false;
             theme.value = options.theme ?? "dark";
+            wikiLinksEnabled.value = options.wikiLinks ?? false;
             revision.value += 1;
           });
         },
@@ -77,7 +84,7 @@ const Harness = defineComponent({
     // probes see a stable DOM). `nextTick` flushes the vnode update
     // before we schedule the frames.
     watch(
-      [markdown, readOnly, theme, revision],
+      [markdown, readOnly, theme, wikiLinksEnabled, revision],
       async () => {
         document.documentElement.dataset.theme = theme.value;
         const resolve = pendingLoad;
@@ -103,6 +110,17 @@ const Harness = defineComponent({
               documentId: `fixture-${revision.value}`,
               markdownSource: markdown.value,
               readOnly: readOnly.value,
+              extensions: wikiLinksEnabled.value
+                ? [
+                    wikiLinks({
+                      resolve: async (target) => ({
+                        target,
+                        label: "Project Atlas",
+                        status: "resolved",
+                      }),
+                    }),
+                  ]
+                : [],
               onLinkClick: (url: string) => {
                 openedUrls.value.push(url);
               },

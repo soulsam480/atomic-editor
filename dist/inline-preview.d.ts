@@ -1,4 +1,5 @@
-import { type Extension } from "@codemirror/state";
+import { EditorState, StateField, type Extension } from "@codemirror/state";
+import { type DecorationSet } from "@codemirror/view";
 export interface InlinePreviewConfig {
     /**
      * Called when the user plain-clicks a rendered link. Defaults to
@@ -9,6 +10,14 @@ export interface InlinePreviewConfig {
      */
     onLinkClick?: (url: string) => void;
 }
+export declare const previewFrozenField: StateField<boolean>;
+export declare function taskMarkerToggle(state: EditorState, pos: number): {
+    from: number;
+    to: number;
+    insert: string;
+} | null;
+export declare function buildAtomicRanges(state: EditorState, hasFocus: boolean): DecorationSet;
+export declare function escapeBlockSourceTarget(state: EditorState): number | null;
 /**
  * Assemble the inline-preview extension set. Call once per editor and
  * include the result in your EditorState `extensions` list. Accepts an

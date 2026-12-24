@@ -1,6 +1,6 @@
 import { type PropType, type ShallowRef } from "vue";
 import type { LanguageDescription } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
+import { type Extension } from "@codemirror/state";
 import { type AtomicCodeMirrorEditorHandle } from "./editor-runtime";
 export type { AtomicCodeMirrorEditorHandle };
 export interface AtomicCodeMirrorEditorProps {
@@ -73,6 +73,7 @@ export declare const AtomicCodeMirrorEditor: import("vue").DefineComponent<impor
 }>, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {
     markdownChange: (markdown: string) => boolean;
     linkClick: (url: string) => boolean;
+    focus: () => true;
 }, string, import("vue").PublicProps, Readonly<import("vue").ExtractPropTypes<{
     markdownSource: {
         type: StringConstructor;
@@ -103,6 +104,7 @@ export declare const AtomicCodeMirrorEditor: import("vue").DefineComponent<impor
         default: () => readonly Extension[];
     };
 }>> & Readonly<{
+    onFocus?: (() => any) | undefined;
     onLinkClick?: ((url: string) => any) | undefined;
     onMarkdownChange?: ((markdown: string) => any) | undefined;
 }>, {

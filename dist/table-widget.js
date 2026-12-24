@@ -4,6 +4,7 @@ import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { matchHighlight } from "./highlight";
 import { treeGrowthEffect, treeProgressPlugin } from "./tree-progress";
 import { readOnlyFacet } from "./read-only";
+import { safeExternalUrl } from "./url-safety";
 function collectCells(state, rowNode) {
     // Split the row's raw line on unescaped `|` rather than collecting
     // lezer `TableCell` nodes. lezer emits NO `TableCell` for an empty
@@ -1176,8 +1177,11 @@ const tableField = StateField.define({
     provide: (f) => EditorView.decorations.from(f),
 });
 const defaultLinkOpener = (url) => {
+    const safe = safeExternalUrl(url);
+    if (!safe)
+        return;
     try {
-        window.open(url, "_blank", "noopener,noreferrer");
+        window.open(safe, "_blank", "noopener,noreferrer");
     }
     catch {
         // window.open can throw in sandboxed iframes etc.

@@ -8,6 +8,9 @@ export { createEditorRuntime } from "./editor-runtime";
 // editor setup. The default `AtomicCodeMirrorEditor` is still the
 // recommended entry point.
 export { inlinePreview } from "./inline-preview";
+export { formatToolbar, formatToolbarPlugin } from "./format-toolbar";
+export { blockFormatActive, inlineFormatActive, removeLinkIfPresent, selectionInLink, toggleBlockFormat, toggleInlineFormat, wrapLink, } from "./format-actions";
+export { safeExternalUrl } from "./url-safety";
 export { highlightMarkdown } from "./highlight";
 export { imageBlocks } from "./image-blocks";
 export { mermaidBlocks } from "./mermaid-blocks";

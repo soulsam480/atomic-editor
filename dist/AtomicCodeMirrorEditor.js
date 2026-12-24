@@ -1,10 +1,15 @@
 import { defineComponent, getCurrentInstance, h, onBeforeUnmount, onMounted, ref, shallowRef, watch, } from "vue";
+import { EditorSelection, Transaction } from "@codemirror/state";
 import { createEditorRuntime, } from "./editor-runtime";
+import { safeExternalUrl } from "./url-safety";
 const EMPTY_CODE_LANGUAGES = [];
 const EMPTY_EXTENSIONS = [];
 function defaultOpenLink(url) {
+    const safe = safeExternalUrl(url);
+    if (!safe)
+        return;
     try {
-        window.open(url, "_blank", "noopener,noreferrer");
+        window.open(safe, "_blank", "noopener,noreferrer");
     }
     catch {
         // window.open can throw in sandboxed iframes etc.
@@ -59,6 +64,7 @@ export const AtomicCodeMirrorEditor = defineComponent({
     emits: {
         markdownChange: (markdown) => typeof markdown === "string",
         linkClick: (url) => typeof url === "string",
+        focus: () => true,
     },
     setup(props, { emit, expose }) {
         const rootEl = ref(null);
@@ -101,6 +107,22 @@ export const AtomicCodeMirrorEditor = defineComponent({
             teardown();
             mountRuntime();
         });
+        // External model updates (sync, optimistic save rollback) replace
+        // the doc in place without polluting undo history, preserving the
+        // clamped selection. Identity swaps above still remount.
+        watch(() => props.markdownSource, (incoming) => {
+            if (!runtime)
+                return;
+            const view = runtime.handle.view;
+            if (incoming === view.state.doc.toString())
+                return;
+            const { anchor, head } = view.state.selection.main;
+            view.dispatch({
+                changes: { from: 0, to: view.state.doc.length, insert: incoming },
+                selection: EditorSelection.range(Math.min(anchor, incoming.length), Math.min(head, incoming.length)),
+                annotations: Transaction.addToHistory.of(false),
+            });
+        });
         // Read-only is compartment-backed: reconfigure in place (scroll
         // state preserved) rather than remounting.
         watch(() => props.readOnly, (next) => runtime?.setReadOnly(next));
@@ -122,7 +144,11 @@ export const AtomicCodeMirrorEditor = defineComponent({
             getContentDOM: () => runtime?.handle.getContentDOM() ?? null,
             setReadOnly: (next) => runtime?.handle.setReadOnly(next),
         });
-        return () => h("div", { ref: rootEl, class: "atomic-cm-editor" });
+        return () => h("div", {
+            ref: rootEl,
+            class: "atomic-cm-editor",
+            onFocusin: () => emit("focus"),
+        });
     },
 });
 //# sourceMappingURL=AtomicCodeMirrorEditor.js.map
